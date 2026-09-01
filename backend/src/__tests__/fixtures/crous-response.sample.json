@@ -1,0 +1,494 @@
+{
+  "results": {
+    "total": {
+      "value": 27,
+      "relation": "eq"
+    },
+    "items": [
+      {
+        "code": 14,
+        "reference": "6",
+        "bedroomCount": 2,
+        "id": 1356,
+        "residence": {
+          "publicTransports": [],
+          "code": 20,
+          "uairne": "0195049K",
+          "address": "35 rue d'Arsonval 19000 TULLE",
+          "parkings": [
+            {
+              "parking": {
+                "name": "Stationnement urbain gratuit",
+                "id": "10402a4e-fa98-11e7-89ed-005056940822"
+              },
+              "description": null,
+              "id": "dd9fa5c1-1325-11e8-89ed-005056940822"
+            }
+          ],
+          "description": "<p>R&eacute;sidence situ&eacute;e &agrave; Tulle, &agrave; proximit&eacute; du campus universitaire proposant 23 T1 et 3 T2</p>",
+          "location": {
+            "lon": 1.748,
+            "lat": 45.26
+          },
+          "sharedTransports": [],
+          "id": "f73f1996-0820-11e8-89ed-005056940822",
+          "entity": {
+            "name": "Limoges",
+            "id": 19
+          },
+          "medias": [
+            {
+              "src": "f73f1996-0820-11e8-89ed-005056940822/5aa2860b6bc48-Tulle exterieur 2.jpg"
+            }
+          ],
+          "label": "Résidence de Souilhac"
+        },
+        "bedCount": 2,
+        "adaptedPmr": false,
+        "roomCount": 2,
+        "area": {
+          "min": 12,
+          "max": 12
+        },
+        "label": "Tulle Chambre simple",
+        "indicators": [
+          {
+            "tool_id": 22,
+            "highDemand": false,
+            "lowStock": false
+          },
+          {
+            "tool_id": 47,
+            "highDemand": false,
+            "lowStock": false
+          }
+        ],
+        "equipments": [
+          {
+            "id": "d090e186-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "WC"
+          },
+          {
+            "id": "d0910683-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Douche"
+          },
+          {
+            "id": "d0912861-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Evier + plaque"
+          },
+          {
+            "id": "d0914ae7-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Frigo"
+          }
+        ],
+        "bookingData": {
+          "amount": 7000
+        },
+        "highDemand": false,
+        "lowStock": false,
+        "occupationModes": [
+          {
+            "type": "house_sharing",
+            "rent": {
+              "min": 23614,
+              "max": 23614
+            }
+          },
+          {
+            "type": "alone",
+            "rent": {
+              "min": 23614,
+              "max": 23614
+            }
+          }
+        ],
+        "available": true,
+        "beds": [
+          {
+            "count": 2,
+            "type": "simple"
+          }
+        ],
+        "inUnavailabilityPeriod": false,
+        "unavailabilityMessage": null,
+        "specialConditions": null,
+        "description": null,
+        "studyLevel": {
+          "min": null,
+          "max": null
+        },
+        "medias": []
+      },
+      {
+        "code": 24,
+        "reference": "2",
+        "bedroomCount": 1,
+        "id": 1458,
+        "residence": {
+          "publicTransports": [],
+          "code": 13,
+          "uairne": "7200002G",
+          "address": "22 avenue Jean Nicoli, BP 55, 20250 CORTE",
+          "parkings": [],
+          "description": "<p>R&eacute;sidence situ&eacute;e sur le Campus Grimaldi</p>\r\n\r\n<p>Possibilit&eacute; d&#39;Aide Personnalis&eacute;e au Logement (APL)<strong> =&gt; Attention : si moins de 20 ans &agrave; la condition de ne pas &ecirc;tre &agrave; charge sur les prestations CAF des parents </strong></p>",
+          "location": {
+            "lon": 9.152,
+            "lat": 42.3
+          },
+          "sharedTransports": [],
+          "id": "50c905af-1227-11e8-89ed-005056940822",
+          "entity": {
+            "name": "Corse",
+            "id": 12
+          },
+          "medias": [
+            {
+              "src": "50c905af-1227-11e8-89ed-005056940822/626feedf70c4e-Pascal Martin.jpg"
+            },
+            {
+              "src": "50c905af-1227-11e8-89ed-005056940822/626feedf76cac-terrain de pétanque 2.jpg"
+            }
+          ],
+          "label": "Residence Pascal MARTIN"
+        },
+        "bedCount": 1,
+        "adaptedPmr": false,
+        "roomCount": 1,
+        "area": {
+          "min": 16,
+          "max": 18
+        },
+        "label": "G024 STUDIO",
+        "indicators": [
+          {
+            "tool_id": 22,
+            "highDemand": false,
+            "lowStock": false
+          },
+          {
+            "tool_id": 47,
+            "highDemand": false,
+            "lowStock": false
+          }
+        ],
+        "equipments": [
+          {
+            "id": "d090e186-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "WC"
+          },
+          {
+            "id": "d0910683-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Douche"
+          },
+          {
+            "id": "d0912861-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Evier + plaque"
+          },
+          {
+            "id": "d0914ae7-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Frigo"
+          },
+          {
+            "id": "d0916c95-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Micro-onde"
+          }
+        ],
+        "bookingData": {
+          "amount": 7000
+        },
+        "highDemand": false,
+        "lowStock": false,
+        "occupationModes": [
+          {
+            "type": "alone",
+            "rent": {
+              "min": 43000,
+              "max": 43000
+            }
+          }
+        ],
+        "available": true,
+        "beds": [
+          {
+            "count": 1,
+            "type": "simple"
+          }
+        ],
+        "inUnavailabilityPeriod": false,
+        "unavailabilityMessage": null,
+        "specialConditions": null,
+        "description": null,
+        "studyLevel": {
+          "min": null,
+          "max": null
+        },
+        "medias": [
+          {
+            "src": "1458/627136c2f237f-IMG_6596.jpg",
+            "description": "Coin cuisine"
+          },
+          {
+            "src": "1458/627136d091434-IMG_7001.jpg",
+            "description": "Cabine tri-fonctions"
+          },
+          {
+            "src": "1458/627136f293578-IMG_6584.jpg",
+            "description": "Coin cuisine"
+          }
+        ]
+      },
+      {
+        "code": 27,
+        "reference": "2",
+        "bedroomCount": 1,
+        "id": 1521,
+        "residence": {
+          "publicTransports": [],
+          "code": 9,
+          "uairne": "7200001B",
+          "address": "22, avenue Jean NICOLI, BP 55, 20250 CORTE",
+          "parkings": [],
+          "description": "<p>R&eacute;sidence situ&eacute;e sur le Campus Mariani. A proximit&eacute; de la facult&eacute; de Droit et de Lettres, du Restaurant universitaire et de la Caf&eacute;t&eacute;ria.</p>\r\n\r\n<p>Possibilit&eacute; d&#39;Allocation de Logement Social (ALS).</p>\r\n\r\n<p><strong>NB : si moins de 20 ans &agrave; la condition de ne pas &ecirc;tre &agrave; charge sur les prestations CAF des parents </strong></p>",
+          "location": {
+            "lon": 9.155442,
+            "lat": 42.305046
+          },
+          "sharedTransports": [],
+          "id": "513813b0-1227-11e8-89ed-005056940822",
+          "entity": {
+            "name": "Corse",
+            "id": 12
+          },
+          "medias": [
+            {
+              "src": "513813b0-1227-11e8-89ed-005056940822/5a8aeff781e1e-DSCF2470.jpg"
+            },
+            {
+              "src": "513813b0-1227-11e8-89ed-005056940822/626fd9fb16e60-DSC_0042 (2).JPG"
+            },
+            {
+              "src": "513813b0-1227-11e8-89ed-005056940822/5ea1534493875-Salle de sport.jpg"
+            },
+            {
+              "src": "513813b0-1227-11e8-89ed-005056940822/5ea05b010fbb2-Hall entrée.JPG"
+            },
+            {
+              "src": "513813b0-1227-11e8-89ed-005056940822/6271395be7151-DSC_0046 (2).JPG"
+            }
+          ],
+          "label": "Residence Pascal Paoli 1"
+        },
+        "bedCount": 1,
+        "adaptedPmr": false,
+        "roomCount": 1,
+        "area": {
+          "min": 12,
+          "max": 12
+        },
+        "label": "PP1 CHAMBRE RENOVEE",
+        "indicators": [
+          {
+            "tool_id": 22,
+            "highDemand": false,
+            "lowStock": false
+          },
+          {
+            "tool_id": 47,
+            "highDemand": false,
+            "lowStock": false
+          }
+        ],
+        "equipments": [
+          {
+            "id": "d090e186-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "WC"
+          },
+          {
+            "id": "d0910683-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Douche"
+          },
+          {
+            "id": "d0914ae7-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Frigo"
+          },
+          {
+            "id": "d0916c95-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Micro-onde"
+          }
+        ],
+        "bookingData": {
+          "amount": 7000
+        },
+        "highDemand": false,
+        "lowStock": false,
+        "occupationModes": [
+          {
+            "type": "alone",
+            "rent": {
+              "min": 23700,
+              "max": 23700
+            }
+          }
+        ],
+        "available": true,
+        "beds": [
+          {
+            "count": 1,
+            "type": "simple"
+          }
+        ],
+        "inUnavailabilityPeriod": false,
+        "unavailabilityMessage": null,
+        "specialConditions": null,
+        "description": null,
+        "studyLevel": {
+          "min": null,
+          "max": null
+        },
+        "medias": [
+          {
+            "src": "1521/6271372206736-13.jpg",
+            "description": "Coin nuit et bureau"
+          },
+          {
+            "src": "1521/62713738d977a-12.jpg",
+            "description": "Cabine tri-fonctions"
+          }
+        ]
+      },
+      {
+        "code": 1,
+        "reference": "2",
+        "bedroomCount": 1,
+        "id": 1211,
+        "residence": {
+          "publicTransports": [],
+          "code": 11,
+          "uairne": "0081094W",
+          "address": "12 place de l infanterie de marine 08140 BAZEILLES",
+          "parkings": [
+            {
+              "parking": {
+                "name": "Stationnement urbain gratuit",
+                "id": "10402a4e-fa98-11e7-89ed-005056940822"
+              },
+              "description": null,
+              "id": "ae34f1f4-1626-11e8-89ed-005056940822"
+            }
+          ],
+          "description": "<p>L&#39;abonnement et la consommation d&#39;&eacute;lectricit&eacute; ne sont pas inclus dans le loyer.</p>\r\n\r\n<p>WiFi (SmartCampus &amp; Eduroam)</p>",
+          "location": {
+            "lon": 4.978,
+            "lat": 49.675
+          },
+          "sharedTransports": [],
+          "id": "70db76df-050d-11e8-89ed-005056940822",
+          "entity": {
+            "name": "Reims",
+            "id": 20
+          },
+          "medias": [
+            {
+              "src": "70db76df-050d-11e8-89ed-005056940822/5a8fca7dbf412-Bazeilles-facade.jpg"
+            }
+          ],
+          "label": "BAZEILLES"
+        },
+        "bedCount": 1,
+        "adaptedPmr": false,
+        "roomCount": 1,
+        "area": {
+          "min": 18,
+          "max": 18
+        },
+        "label": "T1",
+        "indicators": [
+          {
+            "tool_id": 22,
+            "highDemand": false,
+            "lowStock": false
+          },
+          {
+            "tool_id": 47,
+            "highDemand": false,
+            "lowStock": false
+          }
+        ],
+        "equipments": [
+          {
+            "id": "d090e186-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "WC"
+          },
+          {
+            "id": "d0910683-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Douche"
+          },
+          {
+            "id": "d0912861-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Evier + plaque"
+          },
+          {
+            "id": "d0914ae7-fa0e-11e7-89ed-005056940822",
+            "category": "Bâtiment",
+            "label": "Frigo"
+          }
+        ],
+        "bookingData": {
+          "amount": 7000
+        },
+        "highDemand": false,
+        "lowStock": false,
+        "occupationModes": [
+          {
+            "type": "alone",
+            "rent": {
+              "min": 34100,
+              "max": 34100
+            }
+          }
+        ],
+        "available": true,
+        "beds": [
+          {
+            "count": 1,
+            "type": "simple"
+          }
+        ],
+        "inUnavailabilityPeriod": false,
+        "unavailabilityMessage": null,
+        "specialConditions": null,
+        "description": null,
+        "studyLevel": {
+          "min": null,
+          "max": null
+        },
+        "medias": [
+          {
+            "src": "1211/5a8fcab2d7b5c-Bazeilles-studio.jpg",
+            "description": null
+          },
+          {
+            "src": "1211/5a8fcab326db1-Bazeilles-studio2.jpg",
+            "description": null
+          }
+        ]
+      }
+    ]
+  }
+}

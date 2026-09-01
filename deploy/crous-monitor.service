@@ -1,0 +1,33 @@
+# systemd unit — alternative to PM2.
+#
+#   sudo cp deploy/crous-monitor.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now crous-monitor
+#   journalctl -u crous-monitor -f
+#
+# Adjust User and the two paths to match your server.
+
+[Unit]
+Description=CROUS Monitor backend
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/crous-monitor/backend
+# Optional: systemd also parses .env (simple KEY=value only). dotenv loads it too,
+# so a parse hiccup here is non-fatal thanks to the leading "-".
+EnvironmentFile=-/home/ubuntu/crous-monitor/backend/.env
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=5
+# Give SQLite time to checkpoint on stop.
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

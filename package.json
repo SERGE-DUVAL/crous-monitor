@@ -1,0 +1,28 @@
+{
+  "name": "crous-monitor",
+  "version": "1.0.0",
+  "description": "24/7 CROUS housing monitoring system",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n backend,frontend -c blue,magenta \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
+    "start": "npm run start --workspace=backend",
+    "test": "npm run test --workspace=backend && npm run test --workspace=frontend",
+    "test:backend": "npm run test --workspace=backend",
+    "test:frontend": "npm run test --workspace=frontend",
+    "typecheck": "npm run typecheck --workspace=backend && tsc --noEmit -p frontend/tsconfig.json",
+    "lint": "npm run lint --workspace=backend && npm run lint --workspace=frontend",
+    "smoke": "npm run smoke --workspace=backend",
+    "soak": "npm run soak --workspace=backend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "typescript": "^5.3.3"
+  }
+}
