@@ -151,8 +151,9 @@ chaque mise à jour.
 ### Étape 5 — Adresse web
 
 **Settings → Networking → Generate Domain**. Railway donne une adresse du type
-`https://crous-monitor-production.up.railway.app`. Ajoute la variable
-`PUBLIC_URL` avec cette adresse (sans `/` à la fin) : le service redémarre.
+`https://crous-monitor-production.up.railway.app`. L'application la détecte
+toute seule (variable `RAILWAY_PUBLIC_DOMAIN` fournie par Railway) : pas besoin
+de `PUBLIC_URL`. Si les liens ne l'affichent pas, fais **Redeploy** une fois.
 
 ### Étape 6 — Couper la copie du PC, puis vérifier
 

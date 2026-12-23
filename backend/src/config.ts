@@ -53,6 +53,8 @@ const envSchema = z.object({
   API_SECRET: optionalString,
   /** Public URL of the app, used in Telegram messages (e.g. https://crous.example.org). */
   PUBLIC_URL: optionalString,
+  /** Set by Railway once a domain is generated (e.g. app-production.up.railway.app). */
+  RAILWAY_PUBLIC_DOMAIN: optionalString,
   DATABASE_PATH: optionalString,
   DATABASE_URL: optionalString,
   LOG_DIR: optionalString,
@@ -158,7 +160,10 @@ const databasePath =
   (env.DATABASE_URL ? env.DATABASE_URL.replace(/^file:/, '') : undefined) ||
   path.resolve(process.cwd(), 'data', 'crous-monitor.db');
 
-const publicUrl = (env.PUBLIC_URL ?? (isProd ? '' : 'http://localhost:5173')).replace(/\/+$/, '');
+const publicUrl = (
+  env.PUBLIC_URL ??
+  (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : isProd ? '' : 'http://localhost:5173')
+).replace(/\/+$/, '');
 
 function resolveFrontendDist(): string | null {
   const candidates = env.FRONTEND_DIST
