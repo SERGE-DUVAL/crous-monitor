@@ -27,7 +27,7 @@ export default function Filters({
           type="search"
           value={filters.q}
           onChange={(e) => set({ q: e.target.value })}
-          placeholder="résidence, ville…"
+          placeholder="résidence, ville, région…"
           className="w-full rounded border px-2 py-1.5"
         />
       </label>

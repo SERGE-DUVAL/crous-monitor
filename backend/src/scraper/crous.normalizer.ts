@@ -3,11 +3,11 @@ import { CrousShapeError } from '../errors';
 import { logger } from '../utils/logger';
 import type { CrousHousingItem } from '../types/crous.types';
 import type { NormalizedHousing } from '../types/domain.types';
+import { locationFromAddress } from '../geo/location';
 import {
   buildAccommodationUrl,
   buildImageUrl,
   detectHousingType,
-  extractCityFromAddress,
   normalizeRentCents,
   pickRent,
 } from './crous.parser';
@@ -72,12 +72,15 @@ export function normalizeItem(
 
   const media = item.medias?.[0]?.src ?? item.residence.medias?.[0]?.src ?? null;
 
+  const address = item.residence.address.replace(/\s+/g, ' ').trim();
+
   return {
     externalId,
-    residence: item.residence.label.trim(),
-    city: extractCityFromAddress(item.residence.address),
-    region: item.residence.entity?.name?.trim() || null,
-    address: item.residence.address.replace(/\s+/g, ' ').trim(),
+    residence: item.residence.label.replace(/\s+/g, ' ').trim(),
+    crous: item.residence.entity?.name?.trim() || null,
+    address,
+    // Offline best effort; replaced by the official commune in housing.service.
+    ...locationFromAddress(address),
     type: detectHousingType(rawLabel, item.roomCount, item.bedroomCount),
     rawLabel,
     surfaceMin: item.area?.min ?? null,

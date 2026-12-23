@@ -1,84 +1,45 @@
 import { z } from 'zod';
 
-/** "" and whitespace-only become null; otherwise trimmed string. */
-const optionalText = z
-  .union([z.string(), z.null()])
-  .optional()
-  .transform((v) => {
-    if (v === undefined) return undefined;
-    if (v === null) return null;
-    const t = v.trim();
-    return t === '' ? null : t;
-  });
+export const requestCodeSchema = z.object({ phone: z.string().trim().min(3).max(40) }).strict();
 
-const optionalNumber = z
-  .union([z.number(), z.string(), z.null()])
-  .optional()
-  .transform((v, ctx) => {
-    if (v === undefined) return undefined;
-    if (v === null || v === '') return null;
-    const n = typeof v === 'string' ? Number(v) : v;
-    if (!Number.isFinite(n)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Expected a number' });
-      return z.NEVER;
-    }
-    return n;
-  })
-  .pipe(z.number().min(0).max(100_000).nullable().optional());
-
-const toggleSchema = z
+export const verifyCodeSchema = z
   .object({
-    city: z.boolean(),
-    region: z.boolean(),
-    residence: z.boolean(),
-    type: z.boolean(),
-    minRent: z.boolean(),
-    maxRent: z.boolean(),
-    minSurface: z.boolean(),
-    keywords: z.boolean(),
-    availableOnly: z.boolean(),
-  })
-  .partial();
-
-export const configUpdateSchema = z
-  .object({
-    enabled: z.boolean().optional(),
-    city: optionalText,
-    region: optionalText,
-    residence: optionalText,
-    type: optionalText,
-    minRent: optionalNumber,
-    maxRent: optionalNumber,
-    minSurface: optionalNumber,
-    keywords: optionalText,
-    availableOnly: z.boolean().optional(),
-    enabledFilters: toggleSchema.optional(),
+    phone: z.string().trim().min(3).max(40),
+    code: z.string().trim().min(4).max(12),
   })
   .strict();
 
-export type ConfigUpdateInput = z.infer<typeof configUpdateSchema>;
+export const adminLoginSchema = z.object({ password: z.string().min(1).max(500) }).strict();
 
-export const pushSubscribeSchema = z
+export const createUserSchema = z
   .object({
-    endpoint: z.string().url(),
-    keys: z.object({
-      p256dh: z.string().min(1),
-      auth: z.string().min(1),
-    }),
-    expirationTime: z.union([z.number(), z.null()]).optional(),
+    phone: z.string().trim().min(3).max(40),
+    name: z.string().trim().max(60).default(''),
   })
-  .passthrough();
+  .strict();
 
-export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>;
+export const updateUserSchema = z
+  .object({
+    phone: z.string().trim().min(3).max(40).optional(),
+    name: z.string().trim().max(60).optional(),
+    active: z.boolean().optional(),
+    receivesAdminAlerts: z.boolean().optional(),
+  })
+  .strict();
 
-export const pushUnsubscribeSchema = z.object({
-  endpoint: z.string().url(),
-});
+export const broadcastSchema = z
+  .object({ message: z.string().trim().min(1).max(1500) })
+  .strict();
 
 export const housingQuerySchema = z.object({
+  scope: z.enum(['mine', 'all']).default('all'),
   status: z.enum(['available', 'unavailable', 'disappeared']).optional(),
-  city: z.string().trim().min(1).optional(),
-  type: z.string().trim().min(1).optional(),
   sort: z.enum(['recent', 'rent_asc', 'rent_desc', 'city']).optional(),
-  limit: z.coerce.number().int().min(1).max(2000).optional(),
+  limit: z.coerce.number().int().min(1).max(5000).optional(),
 });
+
+export const citySearchSchema = z.object({ q: z.string().trim().min(2).max(60) });
+
+export const idParamSchema = z.coerce.number().int().positive();
+
+export const emptyBodySchema = z.object({}).strict();

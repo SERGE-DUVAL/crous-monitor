@@ -1,22 +1,36 @@
 import { config } from './config';
 import { logger } from './utils/logger';
 import { closeDb, getDb } from './database';
+import { failOrphanRuns } from './database/repository';
 import { createServer } from './server';
 import { startScheduler, stopScheduler } from './scheduler';
-import { configureWebPush } from './services/push.service';
+import { startTelegram, stopTelegram } from './telegram';
 
 async function main(): Promise<void> {
   logger.info(`Starting CROUS Monitor (env=${config.env}, scraper=${config.scraperMode})`);
 
   getDb(); // opens the connection and runs migrations
-  configureWebPush();
+  const orphans = failOrphanRuns();
+  if (orphans > 0) logger.warn(`${orphans} scan(s) interrupted by the previous shutdown marked as failed`);
 
   const app = createServer();
-  const server = app.listen(config.port, () => {
-    logger.info(`API listening on port ${config.port}`);
-  });
+  const server = app.listen(config.port);
 
-  startScheduler();
+  // Only start background work once the port is really ours: a second copy of
+  // the app (port already in use) must not scan or poll Telegram in parallel.
+  server.on('listening', () => {
+    logger.info(`Listening on port ${config.port}${config.publicUrl ? ` — ${config.publicUrl}` : ''}`);
+    void startTelegram();
+    startScheduler();
+  });
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    logger.error(
+      err.code === 'EADDRINUSE'
+        ? `Port ${config.port} is already in use — is another copy of CROUS Monitor running?`
+        : `HTTP server error: ${err.message}`,
+    );
+    process.exit(1);
+  });
 
   let shuttingDown = false;
   const shutdown = (signal: string): void => {
@@ -24,12 +38,13 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info(`${signal} received — shutting down gracefully`);
     stopScheduler();
+    stopTelegram();
     server.close(() => {
       closeDb();
       logger.on('finish', () => process.exit(0));
       logger.end();
     });
-    setTimeout(() => process.exit(1), 10_000).unref();
+    setTimeout(() => process.exit(0), 5_000).unref();
   };
 
   process.on('SIGINT', () => shutdown('SIGINT'));
@@ -50,7 +65,7 @@ async function main(): Promise<void> {
 
 main().catch((err) => {
   logger.error('Fatal startup error', {
-    error: err instanceof Error ? err.stack ?? err.message : String(err),
+    error: err instanceof Error ? (err.stack ?? err.message) : String(err),
   });
   process.exit(1);
 });

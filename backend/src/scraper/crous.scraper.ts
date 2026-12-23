@@ -7,6 +7,11 @@ export interface FetchResult {
   items: CrousHousingItem[];
   toolId: number;
   total: number;
+  /**
+   * False when fewer items than announced came back (pagination cut short).
+   * Disappearances must not be inferred from an incomplete answer.
+   */
+  complete: boolean;
 }
 
 export interface HousingSource {
@@ -39,7 +44,7 @@ export class CrousScraper implements HousingSource {
   async fetchRawItems(): Promise<FetchResult> {
     const toolId = await this.resolveToolId();
     const collected = new Map<number | string, CrousHousingItem>();
-    let total = 0;
+    let total: number | null = null;
 
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const response = await this.search(toolId, page);
@@ -51,19 +56,27 @@ export class CrousScraper implements HousingSource {
       total = readTotal(response) ?? total;
       for (const item of items) collected.set(item.id, item);
 
-      if (items.length === 0 || collected.size >= total || items.length < this.cfg.pageSize) {
-        break;
-      }
-      logger.debug(`CROUS pagination: page ${page} done, ${collected.size}/${total}`);
+      // Stop on an empty/short page, or once the announced total is reached.
+      // (An unknown total no longer ends pagination after the first page.)
+      if (items.length === 0 || items.length < this.cfg.pageSize) break;
+      if (total !== null && collected.size >= total) break;
+      logger.debug(`CROUS pagination: page ${page} done, ${collected.size}/${total ?? '?'}`);
     }
 
-    if (total > 0 && collected.size < total) {
+    const complete = total === null || collected.size >= total;
+    if (!complete) {
       logger.warn(
-        `CROUS returned ${collected.size}/${total} items after pagination — continuing with partial set`,
+        `CROUS returned ${collected.size}/${total} items after pagination — partial answer, ` +
+          'disappearances will not be applied this scan',
       );
     }
 
-    return { items: [...collected.values()], toolId, total: total || collected.size };
+    return {
+      items: [...collected.values()],
+      toolId,
+      total: total ?? collected.size,
+      complete,
+    };
   }
 
   /** The tool id changes every campaign; discover it from the search page. */

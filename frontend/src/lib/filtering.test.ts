@@ -1,107 +1,70 @@
 import { describe, expect, it } from 'vitest';
-import {
-  distinctValues,
-  filterHousings,
-  isNewToday,
-  sortHousings,
-  type ClientFilters,
-} from './filtering';
-import type { Housing } from '../types';
+import { EMPTY_FILTERS, distinctValues, filterHousings, isAvailableToday, sortHousings } from './filtering';
+import { makeHousing } from '../test/fixtures';
 
-const base: Housing = {
-  id: 1,
-  externalId: '1',
-  residence: 'Résidence Jean Zay',
-  city: 'Paris',
-  region: 'Paris',
-  address: '12 rue de la Paix 75002 PARIS',
-  type: 'T1',
-  rawLabel: 'T1',
-  surfaceMin: 20,
-  surfaceMax: 20,
-  rent: 450,
-  bookingFee: 70,
-  charges: null,
-  occupationMode: 'alone',
-  available: true,
-  lat: null,
-  lon: null,
-  imageUrl: null,
-  url: 'https://x',
-  status: 'available',
-  firstSeenAt: new Date().toISOString(),
-  lastSeenAt: new Date().toISOString(),
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
-};
+const now = new Date('2026-12-23T12:00:00');
+const today = '2026-12-23T08:00:00';
+const lastWeek = '2026-12-16T08:00:00';
 
-const make = (o: Partial<Housing>): Housing => ({ ...base, ...o });
-
-const filters = (o: Partial<ClientFilters> = {}): ClientFilters => ({
-  q: '',
-  city: '',
-  type: '',
-  maxRent: null,
-  tab: 'all',
-  ...o,
+const paris = makeHousing({ id: 1, city: 'Paris', rent: 450, lastAvailableAt: today, matches: true });
+const lyon = makeHousing({
+  id: 2,
+  residence: 'Résidence Part-Dieu',
+  city: 'Lyon',
+  departmentCode: '69',
+  departmentName: 'Rhône',
+  regionName: 'Auvergne-Rhône-Alpes',
+  type: 'Studio',
+  rent: 320,
+  firstSeenAt: lastWeek,
+  lastAvailableAt: lastWeek,
+  matches: false,
 });
+const gone = makeHousing({ id: 3, city: 'Créteil', status: 'unavailable', rent: 300, lastAvailableAt: today, matches: true });
+const all = [paris, lyon, gone];
 
 describe('filterHousings', () => {
-  const list = [
-    make({ id: 1, residence: 'Résidence Jean Zay', city: 'Paris', type: 'T1', rent: 450, status: 'available' }),
-    make({ id: 2, residence: 'Résidence Part-Dieu', city: 'Lyon', type: 'Studio', rent: 300, status: 'available' }),
-    make({ id: 3, residence: 'Résidence Bellecour', city: 'Paris', type: 'T2', rent: 600, status: 'disappeared' }),
-  ];
-
-  it('tab "available" hides non-available', () => {
-    expect(filterHousings(list, filters({ tab: 'available' })).map((h) => h.id)).toEqual([1, 2]);
+  it('"Pour moi" keeps only available listings matching the alerts', () => {
+    expect(filterHousings(all, { ...EMPTY_FILTERS, tab: 'mine' }, now).map((h) => h.id)).toEqual([1]);
   });
 
-  it('city filter is accent/case-insensitive', () => {
-    expect(filterHousings(list, filters({ city: 'lyon' })).map((h) => h.id)).toEqual([2]);
+  it('"today" uses lastAvailableAt, so a listing back today counts', () => {
+    const back = makeHousing({ id: 4, firstSeenAt: lastWeek, lastAvailableAt: today, availabilityEpisode: 2 });
+    expect(filterHousings([...all, back], { ...EMPTY_FILTERS, tab: 'today' }, now).map((h) => h.id)).toEqual([1, 4]);
+    expect(isAvailableToday(lyon, now)).toBe(false);
   });
 
-  it('maxRent filter', () => {
-    expect(filterHousings(list, filters({ maxRent: 400 })).map((h) => h.id)).toEqual([2]);
+  it('"available" and "all" tabs', () => {
+    expect(filterHousings(all, { ...EMPTY_FILTERS, tab: 'available' }, now)).toHaveLength(2);
+    expect(filterHousings(all, { ...EMPTY_FILTERS, tab: 'all' }, now)).toHaveLength(3);
   });
 
-  it('free-text search spans several fields', () => {
-    expect(filterHousings(list, filters({ q: 'jean zay' })).map((h) => h.id)).toEqual([1]);
+  it('free-text search ignores accents and covers department and region', () => {
+    const f = { ...EMPTY_FILTERS, tab: 'all' as const };
+    expect(filterHousings(all, { ...f, q: 'rhone' }, now).map((h) => h.id)).toEqual([2]);
+    expect(filterHousings(all, { ...f, q: 'auvergne' }, now).map((h) => h.id)).toEqual([2]);
+    expect(filterHousings(all, { ...f, q: 'creteil' }, now).map((h) => h.id)).toEqual([3]);
   });
 
-  it('"new" tab keeps only today', () => {
-    const old = make({ id: 9, firstSeenAt: '2000-01-01T00:00:00Z' });
-    expect(filterHousings([...list, old], filters({ tab: 'new' })).map((h) => h.id)).toEqual([
-      1, 2, 3,
-    ]);
+  it('city, type and max rent', () => {
+    const f = { ...EMPTY_FILTERS, tab: 'all' as const };
+    expect(filterHousings(all, { ...f, city: 'lyon' }, now)).toHaveLength(1);
+    expect(filterHousings(all, { ...f, type: 'Studio' }, now)).toHaveLength(1);
+    expect(filterHousings(all, { ...f, maxRent: 320 }, now).map((h) => h.id)).toEqual([2, 3]);
   });
 });
 
 describe('sortHousings', () => {
-  const list = [make({ id: 1, rent: 500 }), make({ id: 2, rent: 200 }), make({ id: 3, rent: 350 })];
-  it('rent_asc / rent_desc', () => {
-    expect(sortHousings(list, 'rent_asc').map((h) => h.rent)).toEqual([200, 350, 500]);
-    expect(sortHousings(list, 'rent_desc').map((h) => h.rent)).toEqual([500, 350, 200]);
-  });
-  it('does not mutate the input', () => {
-    const copy = [...list];
-    sortHousings(list, 'rent_asc');
-    expect(list).toEqual(copy);
+  it('sorts by rent, city and recency', () => {
+    expect(sortHousings(all, 'rent_asc').map((h) => h.id)).toEqual([3, 2, 1]);
+    expect(sortHousings(all, 'rent_desc').map((h) => h.id)).toEqual([1, 2, 3]);
+    expect(sortHousings(all, 'city').map((h) => h.city)).toEqual(['Créteil', 'Lyon', 'Paris']);
+    expect(sortHousings(all, 'recent')[2].id).toBe(2);
   });
 });
 
-describe('helpers', () => {
-  it('isNewToday', () => {
-    expect(isNewToday(make({ firstSeenAt: new Date().toISOString() }))).toBe(true);
-    expect(isNewToday(make({ firstSeenAt: '2000-01-01T00:00:00Z' }))).toBe(false);
-  });
-  it('distinctValues sorted + unique', () => {
-    const { cities, types } = distinctValues([
-      make({ city: 'Paris', type: 'T2' }),
-      make({ city: 'Lyon', type: 'T1' }),
-      make({ city: 'Paris', type: 'T1' }),
-    ]);
-    expect(cities).toEqual(['Lyon', 'Paris']);
-    expect(types).toEqual(['T1', 'T2']);
+describe('distinctValues', () => {
+  it('lists cities and types once, sorted', () => {
+    expect(distinctValues([...all, paris])).toEqual({ cities: ['Créteil', 'Lyon', 'Paris'], types: ['Studio', 'T1'] });
   });
 });

@@ -89,6 +89,7 @@ export class MockCrousScraper implements HousingSource {
   private failAlwaysError: Error | null = null;
   private delayMs = 0;
   private autoCycle = false;
+  private incomplete = false;
   private tick = 0;
 
   async fetchRawItems(): Promise<FetchResult> {
@@ -107,6 +108,7 @@ export class MockCrousScraper implements HousingSource {
       items: this.items.map((i) => ({ ...i })),
       toolId: MOCK_TOOL_ID,
       total: this.items.length,
+      complete: !this.incomplete,
     };
   }
 
@@ -153,6 +155,12 @@ export class MockCrousScraper implements HousingSource {
     return this;
   }
 
+  /** Simulate a truncated CROUS answer (pagination cut short). */
+  setIncomplete(incomplete: boolean): this {
+    this.incomplete = incomplete;
+    return this;
+  }
+
   enableAutoCycle(): this {
     this.autoCycle = true;
     return this;
@@ -164,6 +172,7 @@ export class MockCrousScraper implements HousingSource {
     this.failAlwaysError = null;
     this.delayMs = 0;
     this.autoCycle = false;
+    this.incomplete = false;
     this.tick = 0;
     return this;
   }

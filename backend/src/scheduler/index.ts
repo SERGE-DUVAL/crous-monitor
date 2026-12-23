@@ -7,6 +7,7 @@ import {
   setNextRunAt,
 } from '../services/monitoring.service';
 import type { MonitoringRun } from '../types/domain.types';
+import { currentIntervalMinutes } from './interval';
 
 /**
  * Self-scheduling loop. Using `setTimeout` (not node-cron) means:
@@ -20,7 +21,7 @@ let timer: NodeJS.Timeout | null = null;
 let stopped = true;
 
 function computeDelayMs(): number {
-  const base = config.checkIntervalMinutes * 60_000;
+  const base = currentIntervalMinutes() * 60_000;
   const errors = getConsecutiveErrors();
   if (errors === 0) return base;
   return Math.min(base * 2 ** errors, config.backoffMaxMinutes * 60_000);
@@ -59,7 +60,11 @@ export function startScheduler(): void {
   if (!stopped) return;
   stopped = false;
   logger.info(
-    `Scheduler started — every ${config.checkIntervalMinutes} min, scraper mode "${config.scraperMode}"`,
+    `Scheduler started — every ${config.checkIntervalMinutes} min` +
+      (config.nightHours
+        ? ` (${config.nightIntervalMinutes} min from ${config.nightHours.start}h to ${config.nightHours.end}h)`
+        : '') +
+      `, scraper mode "${config.scraperMode}"`,
   );
   timer = setTimeout(() => {
     void runTick('startup');

@@ -1,7 +1,7 @@
 /**
  * Accelerated soak test: runs the monitoring cycle in a tight loop against the
  * mock source and watches for memory growth, overlapping runs and duplicate
- * notifications. A stand-in for a real 24/7 run.
+ * availability events. A stand-in for a real 24/7 run.
  *
  *   npx tsx scripts/soak.ts [iterations] [intervalMs]
  *
@@ -13,7 +13,7 @@ process.env.SCRAPER_MODE = 'mock';
 process.env.NODE_ENV = process.env.NODE_ENV ?? 'development';
 process.env.LOG_LEVEL = process.env.LOG_LEVEL ?? 'warn';
 process.env.DATABASE_PATH = ':memory:';
-process.env.API_SECRET = process.env.API_SECRET ?? 'soak-secret';
+process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'soak-secret';
 
 const iterations = Number(process.argv[2] ?? 120);
 const intervalMs = Number(process.argv[3] ?? 250);
@@ -24,7 +24,7 @@ async function main(): Promise<void> {
   const { executeMonitoringRun } = await import('../src/services/monitoring.service');
   const { mockCrousScraper } = await import('../src/scraper/mock.scraper');
   const { setHousingSourceForTests } = await import('../src/scraper/scraper.factory');
-  const { countHousings, listNotifications, listRuns } = await import(
+  const { countHousings, listHousingEvents, listRuns } = await import(
     '../src/database/repository'
   );
 
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
       console.log(
         `  iter ${String(i).padStart(4)}  rss ${(rss / 1e6).toFixed(1)}MB  ` +
           `(${((rss - rssStart) / 1e6).toFixed(1)}MB delta)  ` +
-          `housings ${countHousings()}  notifs ${listNotifications(99999).length}  runs ${listRuns(99999).length}`,
+          `housings ${countHousings()}  events ${listHousingEvents(500).length}  runs ${listRuns(99999).length}`,
       );
     }
     await new Promise((r) => setTimeout(r, intervalMs));
@@ -84,7 +84,7 @@ async function main(): Promise<void> {
   console.log(`concurrency violations : ${doubleRuns}`);
   console.log(`failed iterations      : ${failures}`);
   console.log(`monitoring_run rows    : ${runRows} (expected ${iterations})`);
-  console.log(`notifications (deduped): ${listNotifications(99999).length}`);
+  console.log(`events (deduped)       : ${listHousingEvents(500).length}`);
   console.log(`RSS growth             : ${growthMb.toFixed(1)} MB`);
 
   const ok = doubleRuns === 0 && failures === 0 && runRows === iterations && growthMb < 50;

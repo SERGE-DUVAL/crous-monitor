@@ -1,10 +1,10 @@
 import type { RequestHandler } from 'express';
-import type { ZodSchema } from 'zod';
+import type { ZodType } from 'zod';
 import { ValidationError } from '../errors';
 
 /** Validates & replaces `req.body` with the parsed value, or throws a 400. */
 export const validateBody =
-  <T>(schema: ZodSchema<T>): RequestHandler =>
+  <T>(schema: ZodType<T>): RequestHandler =>
   (req, _res, next) => {
     const result = schema.safeParse(req.body);
     if (!result.success) {

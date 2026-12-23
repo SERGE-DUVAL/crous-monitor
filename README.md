@@ -1,310 +1,142 @@
 # CROUS Monitor
 
-Bot de surveillance des logements CROUS, 24/7, avec notifications navigateur.
+Bot qui surveille les logements CROUS 24 h/24 et **prévient sur Telegram**
+chaque personne autorisée dès qu'un logement correspondant à **ses** critères
+(ville exacte, département, région, type, loyer, surface) se libère, avec le
+lien pour réserver.
 
-Il interroge périodiquement l'**API JSON publique** du site officiel
-[`trouverunlogement.lescrous.fr`](https://trouverunlogement.lescrous.fr),
-détecte les **nouveaux** logements, applique des **filtres configurables**,
-stocke tout dans **SQLite**, expose une **API REST** et pousse une
-**notification Web Push** dès qu'un logement correspondant apparaît.
+- **Sur invitation uniquement** : pas d'inscription. L'administrateur ajoute
+  les numéros autorisés depuis la page cachée `/admin` (protégée par mot de passe).
+- **Connexion par numéro de téléphone**, code à 6 chiffres reçu sur Telegram.
+- **Filtres par personne** : par exemple « Paris » seulement (la commune, pas
+  toute l'Île-de-France), ou plusieurs villes, départements, régions.
+- Alertes pour les **nouveaux** logements et ceux **de nouveau disponibles**
+  (annulations, libérations), sans doublon.
 
-> Aucune protection n'est contournée : pas de CAPTCHA, pas d'authentification, pas
-> d'anti-bot. L'endpoint utilisé est celui que le site appelle lui-même depuis le
-> navigateur. Fréquence de scan volontairement modérée (5 min par défaut,
-> minimum 3).
+> Le bot lit l'API JSON publique que le site
+> [trouverunlogement.lescrous.fr](https://trouverunlogement.lescrous.fr) utilise
+> lui-même. Aucune protection n'est contournée, et le rythme reste modéré
+> (une requête toutes les 2 minutes le jour, 10 la nuit, et ralentissement
+> automatique si le site sature).
 
 ---
+
+## Comment ça marche pour les utilisateurs
+
+1. L'admin ajoute le numéro dans `/admin` puis envoie le message d'invitation
+   (bouton « Copier »).
+2. La personne ouvre le bot Telegram, appuie sur **Démarrer** puis
+   **« Partager mon numéro »**. Telegram certifie que le numéro est bien le sien.
+3. Sur le site, page `/connexion` : elle entre son numéro, reçoit un code sur
+   Telegram, se connecte.
+4. Dans **Mes alertes**, elle choisit ses villes (autocomplétion sur les
+   communes officielles), départements, régions, types, budget… Un compteur
+   montre en direct combien de logements correspondent.
+5. À chaque scan, elle reçoit un message par logement (ou un récapitulatif s'il
+   y en a beaucoup), avec le bouton « Réserver sur le CROUS ».
+
+Commandes du bot : `/dernier` (logements disponibles pour moi), `/filtres`,
+`/pause`, `/reprendre`, `/aide`.
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    subgraph net[Internet]
-      CROUS["CROUS<br/>api/fr/search/&lt;toolId&gt;"]
+flowchart LR
+    CROUS["Site CROUS<br/>(API JSON publique)"] -->|toutes les 2 min| SCAN
+    GEO["geo.api.gouv.fr<br/>(communes officielles)"] --> SCAN
+    subgraph app["Un seul process Node.js"]
+      SCAN["Scan + détection<br/>nouveau / revenu / retiré"] --> DB[("SQLite")]
+      SCAN --> MATCH["Filtres de chaque<br/>utilisateur"]
+      MATCH --> Q["File d'envoi Telegram<br/>(respect des limites)"]
+      DB --> API["API + interface web<br/>/connexion · /alertes · /admin"]
+      BOT["Bot Telegram<br/>(long polling)"] --> DB
     end
-
-    subgraph oci["Oracle Cloud VPS (Ubuntu, 24/7)"]
-      direction TB
-      SCR["Scraper HTTP<br/>(fetch + retry/backoff)"]
-      PAR["Parser + Normalizer<br/>(fonctions pures)"]
-      SVC["Détection d'événements<br/>(transaction SQLite)"]
-      FIL["Filtres"]
-      DB[("SQLite<br/>housing · notification · run · config · push_subscription")]
-      SCH["Scheduler<br/>(setTimeout, 1 scan à la fois)"]
-      API["API REST Express<br/>(Helmet · CORS · rate-limit · auth)"]
-      PUSH["Web Push (VAPID)"]
-      SCR --> PAR --> SVC --> FIL --> DB
-      SCH --> SCR
-      DB --> API
-      FIL --> PUSH
-    end
-
-    subgraph vercel["Vercel"]
-      UI["Dashboard React<br/>logements · filtres · tri · notifications"]
-    end
-
-    CROUS -->|"HTTPS (POST JSON)"| SCR
-    API -->|"HTTPS"| UI
-    PUSH -->|"Web Push"| BROW["Navigateur"]
-    UI --> BROW
-    BROW --> USER(("🔔 Utilisateur"))
+    Q --> TG["Telegram"]
+    BOT <--> TG
 ```
 
-Pipeline volontairement **découplé** (`récupération → parsing → normalisation →
-filtrage → persistance`) : si le HTML/JSON du CROUS change, seuls
-`scraper/` et `crous.normalizer.ts` sont à retoucher.
+**Stack :** Node 22 · TypeScript · Express · better-sqlite3 · Zod · Winston —
+React 18 · Vite · Tailwind · React Router. Aucune dépendance externe pour
+Telegram (appels HTTP directs).
 
-**Stack :** Node 20 · TypeScript strict · Express · better-sqlite3 · Zod ·
-web-push · Winston — React 18 · Vite · TailwindCSS · React Router · Axios.
-
----
-
-## Structure
-
-```
-crous-monitor/
-├── backend/
-│   ├── src/
-│   │   ├── config.ts              # env validé par zod, gelé
-│   │   ├── database/              # connexion SQLite + repository
-│   │   ├── scraper/               # http scraper, parser (pur), normalizer, mock
-│   │   ├── services/              # housing · filter · notification · push · monitoring
-│   │   ├── scheduler/             # boucle setTimeout, backoff, anti-chevauchement
-│   │   ├── middleware/            # auth (Bearer) · validate (zod) · rate-limit · errors
-│   │   ├── routes/ + controllers/ # API REST
-│   │   └── __tests__/             # unitaires + intégration + API + persistance + concurrence
-│   ├── scripts/                   # smoke-live.ts (API réelle) · soak.ts (endurance)
-│   ├── ecosystem.config.cjs       # PM2
-│   └── .env.example
-├── frontend/
-│   ├── src/
-│   │   ├── pages/                 # Dashboard · HousingDetail · Settings
-│   │   ├── components/            # Layout · HousingCard · Filters · NotificationButton …
-│   │   ├── hooks/                 # useDashboardData · usePushNotifications
-│   │   └── lib/                   # api (axios) · filtering (pur) · format
-│   ├── public/sw.js               # service worker Web Push
-│   └── vercel.json
-├── deploy/                        # systemd unit · nginx · backup cron
-├── docs/                          # guides Oracle Cloud & Vercel
-└── .env.example
-```
-
----
-
-## Installation locale
-
-Pré-requis : **Node 20+**, et de quoi compiler `better-sqlite3`
-(`build-essential` + `python3` sur Linux ; rien de plus sur Windows/macOS avec
-les outils de build habituels).
+## Démarrer en local
 
 ```bash
-git clone <repo> crous-monitor
-cd crous-monitor
-npm install                 # installe backend + frontend (workspaces)
-
-cp backend/.env.example  backend/.env
-cp frontend/.env.example frontend/.env
+npm install
+cp backend/.env.example backend/.env    # puis renseigne ADMIN_PASSWORD et TELEGRAM_BOT_TOKEN
+npm run dev
 ```
 
-### Lancer
+- Interface : http://localhost:5173 — admin : http://localhost:5173/admin
+- API : http://localhost:3000/api/health
+- Sans `TELEGRAM_BOT_TOKEN`, tout fonctionne sauf l'envoi des codes et alertes.
+- `SCRAPER_MODE=mock` dans `backend/.env` pour un simulateur hors ligne.
+
+Créer le bot : dans Telegram, **@BotFather** → `/newbot` → copie le jeton dans
+`TELEGRAM_BOT_TOKEN`.
+
+En production, un seul process sert l'API **et** l'interface :
 
 ```bash
-npm run dev                 # backend (:3000) + frontend (:5173) en parallèle
-# ou séparément
-npm run dev:backend
-npm run dev:frontend
+npm run build && npm start      # http://localhost:3000
 ```
 
-Pour tout tester **sans jamais appeler le CROUS**, mettez `SCRAPER_MODE=mock`
-dans `backend/.env` : un simulateur en mémoire génère des logements qui
-apparaissent / disparaissent / réapparaissent.
+## Héberger gratuitement
 
----
+Voir **[docs/HEBERGEMENT_GRATUIT.md](docs/HEBERGEMENT_GRATUIT.md)** : Oracle Cloud
+Always Free (le plus fiable, carte demandée en vérification), Railway (sans
+carte, via le `Dockerfile`), ou un vieux PC / Raspberry Pi / téléphone Android
+avec Cloudflare Tunnel.
 
-## Variables d'environnement
+## Configuration (backend/.env)
 
-### Backend (`backend/.env`) — référence complète dans `backend/.env.example`
-
-| Variable | Défaut | Rôle |
+| Variable | Rôle | Défaut |
 |---|---|---|
-| `NODE_ENV` | `development` | `development` \| `test` \| `production` |
-| `API_PORT` | `3000` | Port d'écoute de l'API |
-| `API_SECRET` | *(obligatoire en prod)* | Jeton `Bearer` des endpoints admin (`PUT /api/config`, `POST /api/monitoring/run`) |
-| `FRONTEND_URLS` | `http://localhost:5173` | Origines CORS autorisées (CSV). Si une entrée finit par `.vercel.app`, les previews `*.vercel.app` sont acceptées |
-| `DATABASE_PATH` | `./data/crous-monitor.db` | Fichier SQLite (**jamais sur Vercel**) |
-| `LOG_DIR` / `LOG_LEVEL` | `./logs` / `info` | Logs fichier (rotation 5 Mo × 5) + console |
-| `SCRAPER_MODE` | `live` | `live` (API réelle) \| `mock` (simulateur) |
-| `CROUS_BASE_URL` | `https://trouverunlogement.lescrous.fr` | |
-| `CROUS_TOOL_ID` | *(auto)* | `idTool` de la campagne. Vide = découverte auto depuis la page d'accueil |
-| `CROUS_SEARCH_BBOX` | `-10,40,15,52` | Zone `ouest,sud,est,nord` (degrés). Défaut ≈ France métropolitaine |
-| `CROUS_PAGE_SIZE` | `500` | Taille de page de l'API |
-| `CROUS_CHECK_INTERVAL_MINUTES` | `5` | Intervalle entre scans (**min 3**) |
-| `CROUS_REQUEST_TIMEOUT_MS` | `30000` | Timeout HTTP |
-| `CROUS_MAX_RETRIES` | `3` | Tentatives par requête (backoff exponentiel) |
-| `CROUS_BACKOFF_MAX_MINUTES` | `30` | Plafond du backoff après erreurs répétées |
-| `NOTIFY_ON_REAPPEAR` | `true` | Notifier quand un logement disparu réapparaît |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | — | Web Push (`npx web-push generate-vapid-keys`) |
+| `ADMIN_PASSWORD` | mot de passe de `/admin` (obligatoire en production, 12 caractères min.) | `admin-dev` en développement |
+| `TELEGRAM_BOT_TOKEN` | jeton du bot (@BotFather) | — |
+| `PUBLIC_URL` | adresse publique du site (liens dans les messages, cookies sécurisés en https) | `http://localhost:5173` |
+| `DEFAULT_COUNTRY_CODE` | indicatif pour les numéros saisis en national (06…) | `33` |
+| `CROUS_CHECK_INTERVAL_MINUTES` | minutes entre deux scans le jour (min. 1) | `2` |
+| `CROUS_NIGHT_HOURS`, `CROUS_NIGHT_INTERVAL_MINUTES` | la nuit (heure de Paris), scans plus espacés | `1-6`, `10` |
+| `CROUS_SEARCH_BBOX` | zone de recherche `ouest,sud,est,nord` | monde entier (outre-mer inclus) |
+| `DISAPPEAR_AFTER_MISSED_SCANS` | scans manqués avant de considérer une annonce retirée | `2` |
+| `GEO_LOOKUP` | noms officiels via geo.api.gouv.fr (`off` pour désactiver) | `on` |
+| `TELEGRAM_GROUP_THRESHOLD` | fiches envoyées par scan (une par logement), le reste en résumé | `10` |
+| `SESSION_DAYS` | durée de connexion | `30` |
+| `DATABASE_PATH`, `LOG_DIR`, `LOG_LEVEL`, `PORT`/`API_PORT` | stockage, logs, port | voir `.env.example` |
 
-### Frontend (`frontend/.env`)
+## Sécurité
 
-| Variable | Exemple | Rôle |
-|---|---|---|
-| `VITE_API_URL` | `https://api.mon-domaine.tld` | URL publique du backend (lue au build) |
-
----
-
-## Base de données
-
-SQLite, créée et migrée **automatiquement** au premier démarrage
-(`CREATE TABLE IF NOT EXISTS`, idempotent). Tables : `housing`, `notification`
-(unique `(externalId, type)` → zéro doublon), `search_configuration`,
-`monitoring_run`, `push_subscription`. Mode WAL, `busy_timeout` 5 s.
-
-Sauvegarde : `deploy/backup-db.sh` (voir doc Oracle Cloud).
-
----
-
-## Scripts
-
-```bash
-# À la racine
-npm run dev            # dev backend + frontend
-npm run build          # build des deux
-npm test               # tests backend (jest)
-npm start              # backend en mode production (après build)
-
-# backend/
-npm run smoke          # 1 appel RÉEL à l'API CROUS → parse → échantillon
-npm run soak           # test d'endurance accéléré (mock) : mémoire, concurrence, dédup
-npm run typecheck      # tsc --noEmit (src + scripts + tests)
-
-# frontend/
-npm test               # tests vitest + Testing Library
-npm run build          # tsc + vite build
-npm run preview        # sert le build
-```
-
----
+- Pas d'inscription : seuls les numéros ajoutés par l'admin peuvent se connecter.
+- Le numéro est **prouvé par Telegram** (partage de contact vérifié), pas
+  seulement déclaré.
+- Codes à usage unique (10 min, 5 essais, 6 demandes/heure) ; sessions en
+  cookie `httpOnly` ; seul le hachage des jetons est stocké.
+- Limitation de débit sur la connexion et sur `/admin` ; écritures API en JSON
+  uniquement (protection CSRF) ; en-têtes Helmet / CSP.
+- Le jeton du bot et les mots de passe sont masqués dans les logs.
 
 ## Tests
 
 ```bash
-cd backend  && npm test      # 71 tests : parsing, normalisation (fixture réelle),
-                             # filtres, détection new/reappeared/disappeared,
-                             # dédup notifications, API (auth 401/200, validation,
-                             # rate-limit), persistance après "redémarrage",
-                             # non-chevauchement de deux scans
-cd frontend && npm test      # 15 tests : filtrage/tri purs, rendu dashboard,
-                             # bandeau API injoignable, flux permission notifications
+npm test          # backend (Jest) + frontend (Vitest)
+npm run typecheck
+npm run lint
+npm run smoke     # un vrai scan du site CROUS, sans rien écrire
 ```
 
-Test bout-en-bout **contre le vrai CROUS** :
+## Structure
 
-```bash
-cd backend && npm run smoke
-# -> "<- 26 items ... Normalisé 26 housings" + échantillon parsé
 ```
-
----
-
-## Production
-
-```bash
-npm run build
-cd backend && npm start        # ou via PM2 / systemd (voir docs/)
+backend/src/
+  scraper/      appel de l'API CROUS, parsing, normalisation
+  geo/          communes / départements / régions (geo.api.gouv.fr + table locale)
+  services/     scan, détection, filtres utilisateurs, notifications, monitoring
+  telegram/     client, bot (commandes, liaison du numéro), file d'envoi, messages
+  auth/         numéros, codes de connexion, sessions
+  controllers/ routes/ middleware/ database/
+frontend/src/
+  pages/        Login, Dashboard, Alerts (mes alertes), HousingDetail, Admin
+deploy/         systemd, nginx, sauvegarde SQLite
+Dockerfile      image unique pour Railway / Northflank / Docker
 ```
-
-### Déploiement
-
-- **Backend → Oracle Cloud Free Tier** : [`docs/ORACLE_CLOUD_DEPLOYMENT.md`](docs/ORACLE_CLOUD_DEPLOYMENT.md)
-  (instance Ubuntu, Node 20, PM2 **ou** systemd, Nginx + Certbot, pare-feu,
-  sauvegardes, redémarrage auto après crash/reboot).
-- **Frontend → Vercel** : [`docs/VERCEL_DEPLOYMENT.md`](docs/VERCEL_DEPLOYMENT.md)
-  (root `frontend`, `VITE_API_URL`, `vercel.json`).
-
----
-
-## Notifications navigateur
-
-1. Le backend doit avoir des **clés VAPID** (`npx web-push generate-vapid-keys`
-   → `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`).
-2. Le dashboard doit être servi en **HTTPS** (Vercel l'est ; en local
-   `http://localhost` est toléré par les navigateurs).
-3. Dans le dashboard : bouton **🔔 Activer les notifications** → accordez la
-   permission. L'état affiche **🟢 Notifications activées** / **⚪ désactivées**.
-4. À chaque nouveau logement filtré, le service worker (`/sw.js`) affiche :
-
-   ```
-   🔔 CROUS Monitor — Nouveau logement disponible
-   T1 · Résidence Jean Zay
-   Paris · 20 m²
-   390 €/mois
-   ```
-
-   Clic → ouvre la fiche CROUS.
-
-Les abonnements invalides (HTTP 404/410) sont purgés automatiquement.
-
-**Limite connue :** la *livraison* Web Push de bout en bout exige un vrai
-navigateur + HTTPS. Les tests automatisés couvrent la plomberie (enregistrement
-de l'abonnement, appel à `web-push`) ; la réception se vérifie manuellement
-(étapes ci-dessus), testée sur Chromium.
-
----
-
-## API REST
-
-| Méthode | Route | Auth | Description |
-|---|---|---|---|
-| GET | `/api/health` | — | Vivacité |
-| GET | `/api/status` | — | État complet : dernière/prochaine vérif, durée, compteurs, erreurs, filtres actifs |
-| GET | `/api/housings` | — | Liste (query : `status`, `city`, `type`, `sort`, `limit`) |
-| GET | `/api/housings/:id` | — | Détail |
-| GET | `/api/notifications` | — | Historique des alertes émises |
-| GET | `/api/config` | — | Configuration + filtres actifs + clé VAPID publique |
-| PUT | `/api/config` | 🔒 Bearer | Modifier les critères |
-| POST | `/api/monitoring/run` | 🔒 Bearer | Déclencher un scan (409 si déjà en cours) |
-| GET | `/api/push/vapid-public-key` | — | Clé publique VAPID |
-| POST | `/api/push/subscribe` | — | Enregistrer un abonnement (validé) |
-| DELETE | `/api/push/unsubscribe` | — | Supprimer un abonnement |
-
-Réponses d'erreur uniformes : `{ "error": { "code", "message", "details?" } }`.
-Helmet, CORS restreint, rate-limiting (240 req/min global, 20/min sur les
-actions admin). SQLite n'est jamais exposée directement.
-
----
-
-## Détection des événements
-
-| Situation | Action |
-|---|---|
-| Logement inconnu | insertion + notification (si filtres OK) |
-| Logement déjà connu | mise à jour des champs, **pas** de nouvelle notification |
-| Logement absent des résultats | statut → `disappeared` |
-| Logement `disappeared` qui revient disponible | statut → `available` + notification `reappeared` (si `NOTIFY_ON_REAPPEAR`) |
-
-Dédup garantie par l'index unique `notification(externalId, type)`.
-
----
-
-## Maintenance & dépannage
-
-- **Logs** : `backend/logs/combined.log` + `error.log` (JSON, rotation). Console
-  lisible. Secrets rédigés (`[redacted]`).
-- **État en direct** : `GET /api/status` ou `pm2 logs` / `journalctl -u crous-monitor -f`.
-- **Le bot ne détecte rien** : vérifier `/api/status` (`lastRunAt`, `lastError`),
-  `SCRAPER_MODE`, la connectivité. `npm run smoke` teste l'accès CROUS.
-- **`503 CROUS_UNAVAILABLE`** : site CROUS indisponible ou `idTool` changé — le
-  bot réessaie seul (backoff). Forcer `CROUS_TOOL_ID` si nécessaire.
-- **Notifications muettes** : clés VAPID ? HTTPS ? permission accordée ?
-- **`charges` toujours vides** : l'API CROUS ne les expose pas ; les *frais de
-  réservation* (`bookingData.amount`) sont affichés à la place.
-- **Base après mise à jour** : conservée (schéma idempotent).
-
----
-
-## Conformité
-
-Projet à usage **personnel / éducatif**. Il n'utilise que l'API publique du
-CROUS, à fréquence modérée, sans contourner aucune protection ni automatiser de
-réservation. Respectez les CGU du site.

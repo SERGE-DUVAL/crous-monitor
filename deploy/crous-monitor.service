@@ -8,7 +8,7 @@
 # Adjust User and the two paths to match your server.
 
 [Unit]
-Description=CROUS Monitor backend
+Description=CROUS Monitor (API, Telegram bot, dashboard)
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0

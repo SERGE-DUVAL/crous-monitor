@@ -1,6 +1,10 @@
-import '@testing-library/jest-dom/vitest';
-import { afterAll, afterEach, beforeAll, vi } from 'vitest';
+import * as matchers from '@testing-library/jest-dom/matchers';
+import { afterAll, afterEach, beforeAll, expect, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
+
+// Registered by hand: '@testing-library/jest-dom/vitest' is hoisted to the root
+// node_modules, where it cannot import vitest (see vitest-jest-dom.d.ts).
+expect.extend(matchers);
 
 afterEach(() => {
   cleanup();

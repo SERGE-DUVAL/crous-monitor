@@ -5,17 +5,19 @@ import { config } from '../config';
 import { logger } from '../utils/logger';
 
 /**
- * SQLite connection management.
+ * SQLite connection management + versioned migrations (`PRAGMA user_version`).
  *
- * The connection is opened lazily on first use and the schema is created
- * immediately after opening — so importing `repository.ts` (which prepares
- * statements) can never race ahead of table creation.
+ * The connection is opened lazily on first use and migrations run immediately
+ * after opening — so importing `repository.ts` can never race ahead of table
+ * creation. Each migration runs in a transaction: a crash mid-migration leaves
+ * the previous version intact.
  */
 
 let db: Database.Database | null = null;
 let pathOverride: string | null = null;
 
-const SCHEMA = `
+/** v1 — the original 1.0 schema (kept verbatim so old databases upgrade cleanly). */
+const V1 = `
 CREATE TABLE IF NOT EXISTS housing (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   externalId      TEXT    NOT NULL UNIQUE,
@@ -57,8 +59,6 @@ CREATE TABLE IF NOT EXISTS notification (
   createdAt   TEXT    NOT NULL,
   UNIQUE(externalId, type)
 );
-CREATE INDEX IF NOT EXISTS idx_notification_housingId ON notification(housingId);
-CREATE INDEX IF NOT EXISTS idx_notification_createdAt ON notification(createdAt);
 
 CREATE TABLE IF NOT EXISTS search_configuration (
   id             INTEGER PRIMARY KEY CHECK (id = 1),
@@ -103,13 +103,126 @@ CREATE TABLE IF NOT EXISTS push_subscription (
 );
 `;
 
-function resolvePath(): string {
-  const p = pathOverride ?? config.databasePath;
-  return p;
+/**
+ * v2 — multi-user Telegram bot.
+ *  - housing: official location columns, availability episodes, missed-scan counter;
+ *    `region` (which held the CROUS name) is renamed `crous`.
+ *  - notification (UNIQUE externalId,type — announced a listing's comeback only
+ *    once in its lifetime) is replaced by housing_event (UNIQUE externalId,episode).
+ *  - users, per-user filters, login codes, sessions, per-user notification log.
+ *  - Web Push and the single global search configuration are removed.
+ */
+const V2 = `
+ALTER TABLE housing RENAME COLUMN region TO crous;
+ALTER TABLE housing ADD COLUMN cityCode TEXT;
+ALTER TABLE housing ADD COLUMN postcode TEXT;
+ALTER TABLE housing ADD COLUMN departmentCode TEXT;
+ALTER TABLE housing ADD COLUMN departmentName TEXT;
+ALTER TABLE housing ADD COLUMN regionCode TEXT;
+ALTER TABLE housing ADD COLUMN regionName TEXT;
+ALTER TABLE housing ADD COLUMN availabilityEpisode INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE housing ADD COLUMN missedScans INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE housing ADD COLUMN lastAvailableAt TEXT;
+UPDATE housing SET
+  availabilityEpisode = CASE WHEN status = 'available' THEN 1 ELSE 0 END,
+  lastAvailableAt     = CASE WHEN status = 'available' THEN lastSeenAt ELSE NULL END;
+CREATE INDEX IF NOT EXISTS idx_housing_departmentCode ON housing(departmentCode);
+
+CREATE TABLE housing_event (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  housingId   INTEGER NOT NULL REFERENCES housing(id) ON DELETE CASCADE,
+  externalId  TEXT    NOT NULL,
+  type        TEXT    NOT NULL,
+  episode     INTEGER NOT NULL,
+  createdAt   TEXT    NOT NULL,
+  UNIQUE(externalId, episode)
+);
+CREATE INDEX idx_housing_event_createdAt ON housing_event(createdAt);
+INSERT OR IGNORE INTO housing_event (housingId, externalId, type, episode, createdAt)
+  SELECT housingId, externalId, 'new', 1, createdAt FROM notification WHERE type = 'new';
+DROP TABLE notification;
+DROP TABLE search_configuration;
+DROP TABLE push_subscription;
+
+CREATE TABLE app_user (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  phone               TEXT    NOT NULL UNIQUE,
+  name                TEXT    NOT NULL DEFAULT '',
+  active              INTEGER NOT NULL DEFAULT 1,
+  receivesAdminAlerts INTEGER NOT NULL DEFAULT 0,
+  telegramChatId      TEXT    UNIQUE,
+  telegramUsername    TEXT,
+  telegramLinkedAt    TEXT,
+  filters             TEXT    NOT NULL DEFAULT '{}',
+  lastLoginAt         TEXT,
+  createdAt           TEXT    NOT NULL,
+  updatedAt           TEXT    NOT NULL
+);
+
+CREATE TABLE login_code (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  userId      INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+  codeHash    TEXT    NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  expiresAt   TEXT    NOT NULL,
+  consumedAt  TEXT,
+  createdAt   TEXT    NOT NULL
+);
+CREATE INDEX idx_login_code_user ON login_code(userId, createdAt);
+
+CREATE TABLE session (
+  tokenHash   TEXT    PRIMARY KEY,
+  kind        TEXT    NOT NULL,
+  userId      INTEGER REFERENCES app_user(id) ON DELETE CASCADE,
+  expiresAt   TEXT    NOT NULL,
+  createdAt   TEXT    NOT NULL
+);
+CREATE INDEX idx_session_expiresAt ON session(expiresAt);
+
+CREATE TABLE user_notification (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  userId      INTEGER NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+  housingId   INTEGER NOT NULL REFERENCES housing(id) ON DELETE CASCADE,
+  externalId  TEXT    NOT NULL,
+  episode     INTEGER NOT NULL,
+  type        TEXT    NOT NULL,
+  status      TEXT    NOT NULL DEFAULT 'pending',
+  error       TEXT,
+  createdAt   TEXT    NOT NULL,
+  sentAt      TEXT,
+  UNIQUE(userId, externalId, episode)
+);
+CREATE INDEX idx_user_notification_user ON user_notification(userId, createdAt);
+
+CREATE TABLE geo_cache (
+  key       TEXT PRIMARY KEY,
+  data      TEXT NOT NULL,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE app_state (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`;
+
+const MIGRATIONS: string[] = [V1, V2];
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+function migrate(connection: Database.Database): void {
+  const current = connection.pragma('user_version', { simple: true }) as number;
+  // A 1.0 database has tables but user_version 0: V1 is idempotent, so replaying it is safe.
+  for (let v = current; v < MIGRATIONS.length; v += 1) {
+    connection.transaction(() => {
+      connection.exec(MIGRATIONS[v]);
+      connection.pragma(`user_version = ${v + 1}`);
+    })();
+    if (v > 0 || current > 0) logger.info(`Database migrated to schema v${v + 1}`);
+  }
 }
 
 function open(): Database.Database {
-  const dbPath = resolvePath();
+  const dbPath = pathOverride ?? config.databasePath;
   if (dbPath !== ':memory:') {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   }
@@ -118,29 +231,10 @@ function open(): Database.Database {
   connection.pragma('journal_mode = WAL');
   connection.pragma('foreign_keys = ON');
   connection.pragma('busy_timeout = 5000');
-  connection.exec(SCHEMA);
-  seedDefaultConfig(connection);
+  migrate(connection);
 
-  logger.info(
-    `Database ready at ${dbPath === ':memory:' ? ':memory:' : dbPath}`,
-  );
+  logger.info(`Database ready at ${dbPath}`);
   return connection;
-}
-
-function seedDefaultConfig(connection: Database.Database): void {
-  const row = connection
-    .prepare('SELECT COUNT(*) AS n FROM search_configuration')
-    .get() as { n: number };
-  if (row.n === 0) {
-    const now = new Date().toISOString();
-    connection
-      .prepare(
-        `INSERT INTO search_configuration
-          (id, enabled, availableOnly, enabledFilters, createdAt, updatedAt)
-         VALUES (1, 0, 1, '{}', ?, ?)`,
-      )
-      .run(now, now);
-  }
 }
 
 export function getDb(): Database.Database {

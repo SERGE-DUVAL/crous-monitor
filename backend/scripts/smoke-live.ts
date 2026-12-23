@@ -37,7 +37,7 @@ async function main(): Promise<void> {
     console.log(
       [
         `#${h.externalId}  ${h.type.padEnd(10)}  ${String(h.rent).padStart(6)} EUR/mois`,
-        `${h.residence} - ${h.city}${h.region ? ` (${h.region})` : ''}`,
+        `${h.residence} - ${h.city}${h.departmentCode ? ` (${h.departmentCode})` : ''}${h.crous ? ` · CROUS ${h.crous}` : ''}`,
         `${h.available ? 'disponible' : 'indisponible'}  ${h.url}`,
         '',
       ].join('\n'),

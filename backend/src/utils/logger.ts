@@ -18,34 +18,45 @@ const SECRET_KEYS = new Set([
   'authorization',
   'privatekey',
   'private_key',
-  'vapidprivatekey',
+  'adminpassword',
+  'admin_password',
+  'bottoken',
+  'telegram_bot_token',
   'password',
   'token',
   'auth',
 ]);
 
 /**
- * Redact secret-looking keys. Mutates the `info` object in place so winston's
- * internal Symbol properties (level/message/splat) are preserved.
+ * Redact secret-looking keys. Nested objects are copied, never mutated, so the
+ * caller's own objects are left intact; top-level keys are rewritten on `info`
+ * itself so winston's internal Symbol properties (level/message/splat) survive.
  */
 const redact = winston.format((info) => {
-  const scrub = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(scrub);
-    if (value && typeof value === 'object') {
-      const record = value as Record<string, unknown>;
-      for (const key of Object.keys(record)) {
-        record[key] = SECRET_KEYS.has(key.toLowerCase()) ? '[redacted]' : scrub(record[key]);
+  const scrub = (value: unknown, depth = 0): unknown => {
+    if (depth > 6) return value;
+    if (Array.isArray(value)) return value.map((v) => scrub(v, depth + 1));
+    if (value && typeof value === 'object' && !(value instanceof Error)) {
+      const out: Record<string, unknown> = {};
+      for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+        out[key] = SECRET_KEYS.has(key.toLowerCase()) ? '[redacted]' : scrub(v, depth + 1);
       }
+      return out;
     }
     return value;
   };
 
-  for (const key of Object.keys(info)) {
-    if (SECRET_KEYS.has(key.toLowerCase())) {
-      (info as Record<string, unknown>)[key] = '[redacted]';
-    } else {
-      (info as Record<string, unknown>)[key] = scrub((info as Record<string, unknown>)[key]);
-    }
+  const record = info as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    record[key] = SECRET_KEYS.has(key.toLowerCase()) ? '[redacted]' : scrub(record[key]);
+  }
+  return info;
+});
+
+/** Strip bot tokens from any string that might contain a Telegram API URL. */
+const hideBotTokens = winston.format((info) => {
+  if (typeof info.message === 'string') {
+    info.message = info.message.replace(/bot\d+:[A-Za-z0-9_-]{20,}/g, 'bot[redacted]');
   }
   return info;
 });
@@ -104,6 +115,7 @@ export const logger = winston.createLogger({
     winston.format.timestamp(),
     winston.format.errors({ stack: true }),
     redact(),
+    hideBotTokens(),
     winston.format.json(),
   ),
   transports,

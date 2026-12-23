@@ -15,29 +15,25 @@
     "soak": "tsx scripts/soak.ts"
   },
   "dependencies": {
-    "better-sqlite3": "^9.2.2",
-    "cors": "^2.8.5",
+    "better-sqlite3": "^13.2.0",
     "dotenv": "^16.3.1",
-    "express": "^4.18.2",
+    "express": "^4.22.3",
     "express-rate-limit": "^7.1.5",
     "helmet": "^7.1.0",
-    "web-push": "^3.6.6",
     "winston": "^3.11.0",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.8",
-    "@types/cors": "^2.8.17",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^4.17.21",
     "@types/jest": "^29.5.11",
     "@types/node": "^20.10.5",
-    "@types/supertest": "^6.0.2",
-    "@types/web-push": "^3.6.3",
-    "@typescript-eslint/eslint-plugin": "^6.17.0",
-    "@typescript-eslint/parser": "^6.17.0",
+    "@types/supertest": "^7.2.1",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "eslint": "^8.56.0",
     "jest": "^29.7.0",
-    "supertest": "^6.3.4",
+    "supertest": "^7.3.2",
     "ts-jest": "^29.1.1",
     "tsx": "^4.7.0",
     "typescript": "^5.3.3"

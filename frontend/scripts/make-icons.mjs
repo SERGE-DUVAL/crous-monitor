@@ -60,5 +60,4 @@ const out = resolve(here, '../public');
 mkdirSync(out, { recursive: true });
 writeFileSync(resolve(out, 'icon-192.png'), png(192, [37, 99, 235], [219, 234, 254]));
 writeFileSync(resolve(out, 'icon-512.png'), png(512, [37, 99, 235], [219, 234, 254]));
-writeFileSync(resolve(out, 'badge-72.png'), png(72, [37, 99, 235], [255, 255, 255]));
 console.log('icons written to', out);

@@ -1,7 +1,7 @@
 import type { Housing } from '../types';
 
 export type SortKey = 'recent' | 'rent_asc' | 'rent_desc' | 'city';
-export type HousingTab = 'available' | 'all' | 'new';
+export type HousingTab = 'mine' | 'available' | 'today' | 'all';
 
 export interface ClientFilters {
   q: string;
@@ -16,42 +16,48 @@ export const EMPTY_FILTERS: ClientFilters = {
   city: '',
   type: '',
   maxRent: null,
-  tab: 'available',
+  tab: 'mine',
 };
 
 function norm(s: string): string {
-  return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  return s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[-'’]/g, ' ')
+    .trim();
 }
 
-export function isNewToday(h: Housing, now: Date = new Date()): boolean {
-  const seen = new Date(h.firstSeenAt);
+/** When the listing last became available (new or back). */
+export function availableSince(h: Housing): string {
+  return h.lastAvailableAt ?? h.firstSeenAt;
+}
+
+export function isAvailableToday(h: Housing, now: Date = new Date()): boolean {
+  if (h.status !== 'available') return false;
+  const d = new Date(availableSince(h));
   return (
-    seen.getFullYear() === now.getFullYear() &&
-    seen.getMonth() === now.getMonth() &&
-    seen.getDate() === now.getDate()
+    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
   );
 }
 
-export function filterHousings(
-  list: Housing[],
-  filters: ClientFilters,
-  now: Date = new Date(),
-): Housing[] {
+export function filterHousings(list: Housing[], filters: ClientFilters, now: Date = new Date()): Housing[] {
   const q = norm(filters.q);
   const city = norm(filters.city);
   const type = norm(filters.type);
 
   return list.filter((h) => {
+    if (filters.tab === 'mine' && (h.status !== 'available' || !h.matches)) return false;
     if (filters.tab === 'available' && h.status !== 'available') return false;
-    if (filters.tab === 'new' && !isNewToday(h, now)) return false;
+    if (filters.tab === 'today' && !isAvailableToday(h, now)) return false;
 
     if (city && !norm(h.city).includes(city)) return false;
-    if (type && !norm(h.type).includes(type)) return false;
+    if (type && norm(h.type) !== type && !norm(h.type).startsWith(type)) return false;
     if (filters.maxRent != null && h.rent > filters.maxRent) return false;
 
     if (q) {
       const haystack = norm(
-        [h.residence, h.city, h.region ?? '', h.address, h.type].join(' '),
+        [h.residence, h.city, h.departmentName ?? '', h.regionName ?? '', h.crous ?? '', h.address, h.type].join(' '),
       );
       if (!haystack.includes(q)) return false;
     }
@@ -67,12 +73,10 @@ export function sortHousings(list: Housing[], key: SortKey): Housing[] {
     case 'rent_desc':
       return copy.sort((a, b) => b.rent - a.rent);
     case 'city':
-      return copy.sort((a, b) => a.city.localeCompare(b.city) || a.rent - b.rent);
+      return copy.sort((a, b) => a.city.localeCompare(b.city, 'fr') || a.rent - b.rent);
     case 'recent':
     default:
-      return copy.sort(
-        (a, b) => new Date(b.firstSeenAt).getTime() - new Date(a.firstSeenAt).getTime(),
-      );
+      return copy.sort((a, b) => Date.parse(availableSince(b)) - Date.parse(availableSince(a)));
   }
 }
 
@@ -84,7 +88,7 @@ export function distinctValues(list: Housing[]): { cities: string[]; types: stri
     if (h.type) types.add(h.type);
   }
   return {
-    cities: [...cities].sort((a, b) => a.localeCompare(b)),
-    types: [...types].sort((a, b) => a.localeCompare(b)),
+    cities: [...cities].sort((a, b) => a.localeCompare(b, 'fr')),
+    types: [...types].sort((a, b) => a.localeCompare(b, 'fr')),
   };
 }

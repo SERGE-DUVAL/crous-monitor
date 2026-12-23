@@ -1,51 +1,45 @@
+import path from 'path';
 import express, { type Express } from 'express';
-import cors, { type CorsOptions } from 'cors';
 import helmet from 'helmet';
 import { config } from './config';
 import { logger } from './utils/logger';
 import { apiRouter } from './routes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { globalLimiter } from './middleware/rateLimit';
+import { requireJsonForWrites } from './middleware/auth';
 
-function buildCors(): CorsOptions {
-  const allowed = new Set(config.frontendUrls);
-  const allowVercelPreviews = config.frontendUrls.some((u) => u.includes('.vercel.app'));
-
-  return {
-    origin(origin, callback) {
-      // Non-browser clients (curl, server-to-server) send no Origin.
-      if (!origin) return callback(null, true);
-      if (allowed.has(origin)) return callback(null, true);
-
-      let host = '';
-      try {
-        host = new URL(origin).hostname;
-      } catch {
-        return callback(new Error('Invalid origin'));
-      }
-      if (/^localhost$|^127\.0\.0\.1$/.test(host)) return callback(null, true);
-      if (allowVercelPreviews && host.endsWith('.vercel.app')) return callback(null, true);
-
-      return callback(new Error(`Origin ${origin} not allowed by CORS`));
-    },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: false,
-    maxAge: 86_400,
-  };
-}
-
+/**
+ * One process serves both the JSON API (/api) and the built dashboard, so the
+ * whole app is a single service on a single origin: session cookies stay
+ * same-site and no CORS is needed. In development Vite serves the dashboard and
+ * proxies /api here (same origin from the browser's point of view).
+ */
 export function createServer(): Express {
   const app = express();
-
+  app.disable('x-powered-by');
+  // Behind one reverse proxy (Caddy/nginx/PaaS router): trust its X-Forwarded-For.
   app.set('trust proxy', 1);
-  app.use(helmet());
-  app.use(cors(buildCors()));
-  app.use(express.json({ limit: '64kb' }));
-  app.use(globalLimiter);
 
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:', new URL(config.crous.baseUrl).origin],
+          connectSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          frameAncestors: ["'none'"],
+          upgradeInsecureRequests: config.secureCookies ? [] : null,
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  app.use(express.json({ limit: '64kb' }));
   app.use((req, _res, next) => {
-    logger.http?.(`${req.method} ${req.originalUrl}`);
+    logger.http(`${req.method} ${req.originalUrl.split('?')[0]}`);
     next();
   });
 
@@ -53,10 +47,33 @@ export function createServer(): Express {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
-  app.use('/api', apiRouter);
+  app.use('/api', globalLimiter, requireJsonForWrites, apiRouter);
+  app.use('/api', notFoundHandler);
+
+  if (config.frontendDist) {
+    const dist = config.frontendDist;
+    app.use(
+      express.static(dist, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          // Hashed assets are immutable; everything else must revalidate.
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+    // Client-side routes (/connexion, /admin, /logement/12…) all load the SPA.
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(dist, 'index.html'));
+    });
+    logger.info(`Serving dashboard from ${dist}`);
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
-
   return app;
 }

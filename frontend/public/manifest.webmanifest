@@ -1,7 +1,7 @@
 {
   "name": "CROUS Monitor",
   "short_name": "CROUS Monitor",
-  "description": "Surveillance des logements CROUS et notifications navigateur",
+  "description": "Alertes Telegram dès qu’un logement CROUS se libère dans tes villes",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f9fafb",

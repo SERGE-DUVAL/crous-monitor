@@ -51,15 +51,30 @@ export function pickRent(modes: CrousOccupationMode[] | undefined | null): {
 function titleCaseCity(raw: string): string {
   return raw
     .toLowerCase()
-    .split(/([ \-'])/)
+    .split(/([ \-'’])/)
     .map((part) => (/[a-zà-ÿ]/i.test(part) ? part.charAt(0).toUpperCase() + part.slice(1) : part))
     .join('')
     .trim();
 }
 
+/** "30 000" / "73 000" (seen in CROUS data) -> "30000". */
+function joinSpacedPostcodes(address: string): string {
+  return address.replace(/(^|[^\d])(\d{2}) (\d{3})(?!\d)/g, '$1$2$3');
+}
+
+/** Remove "CEDEX 1", "Cédex", "BP 55", "CS 12345" noise from an address. */
+function stripPostalNoise(address: string): string {
+  return address
+    .replace(/\bc[eé]dex\b.*/i, '')
+    .replace(/\b(?:BP|CS|TSA)\s*\d+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Last French postcode in the address (CEDEX codes included), or null. */
 export function extractPostcode(address: string): string | null {
-  const m = address.match(/\b(\d{5})\b/);
-  return m ? m[1] : null;
+  const matches = joinSpacedPostcodes(address.replace(/\s+/g, ' ')).match(/\b\d{5}\b/g);
+  return matches ? matches[matches.length - 1] : null;
 }
 
 /**
@@ -68,30 +83,26 @@ export function extractPostcode(address: string): string | null {
  *   "22 avenue Jean Nicoli, BP 55, 20250 CORTE"
  *   "1 All. d'Athènes, 67000 Strasbourg"
  *   "2 rue Ernest Duvillard - BP 80523 - 90016 BELFORT CEDEX"  (two 5-digit groups)
+ *   "45 bis, rue Ménard 30021 NIMES Cédex 1"                   (accented Cédex)
+ *   "258 Chemin du Moulin à Vent Quartier Saint Cesaire 30 000 Nîmes" (spaced postcode)
  * Strategy: take whatever follows the *last* 5-digit postcode, after stripping
  * "CEDEX ..." and PO-box noise; fall back to the last comma-separated segment;
- * finally the whole string.
+ * finally the whole string. Used only when the official geo lookup is unavailable.
  */
 export function extractCityFromAddress(address: string): string {
-  const clean = address
-    .replace(/\s+/g, ' ')
-    .replace(/\bcedex\b.*/i, '')
-    .replace(/\bBP\s*\d+/gi, '')
-    .trim();
+  const clean = stripPostalNoise(joinSpacedPostcodes(address.replace(/\s+/g, ' ')));
 
   // Greedy ".*" forces the match onto the last postcode in the string.
-  const afterPostcode = clean.match(
-    /.*\b\d{5}\b[\s,-]*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9 '.-]*?)\s*$/,
-  );
+  const afterPostcode = clean.match(/.*\b\d{5}\b[\s,-]*([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9 '’.-]*?)\s*$/);
   if (afterPostcode && afterPostcode[1].trim()) {
     return titleCaseCity(afterPostcode[1].replace(/[,\-\s]+$/, '').trim());
   }
 
-  const parts = clean.split(',').map((p) => p.trim()).filter(Boolean);
+  const parts = clean.split(/[,]| - /).map((p) => p.trim()).filter(Boolean);
   for (let i = parts.length - 1; i >= 0; i -= 1) {
     const candidate = parts[i]
       .replace(/\d+/g, '')
-      .replace(/[^A-Za-zÀ-ÿ '.-]/g, ' ')
+      .replace(/[^A-Za-zÀ-ÿ '’.-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     if (candidate) return titleCaseCity(candidate);
@@ -137,18 +148,4 @@ export function buildImageUrl(baseUrl: string, src: string | undefined | null): 
   if (!src) return null;
   const encoded = src.split('/').map(encodeURIComponent).join('/');
   return `${baseUrl.replace(/\/+$/, '')}/media/cache/resolve/preview/${encoded}`;
-}
-
-export function stripHtml(html: string | null | undefined): string {
-  if (!html) return '';
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&#39;|&rsquo;/g, "'")
-    .replace(/&eacute;/g, 'é')
-    .replace(/&agrave;/g, 'à')
-    .replace(/&egrave;/g, 'è')
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
